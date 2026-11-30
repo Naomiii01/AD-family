@@ -134,6 +134,23 @@ function PendingRow({ app, tx, rule, open, onOpen, onDone }: { app: App; tx: Tx;
   const [amt, setAmt] = useState("");
   const amount = noAmt ? Math.round(+amt) || 0 : tx.amount;
   const [maybe, setMaybe] = useState<string>("");
+  const acc = useAccounts(sel.id);
+  const here = acc.list.find((a) => a.kind !== "card" && (norm(a.name).includes(norm(tx.bank)) || norm(tx.bank).includes(norm(a.name))));
+  const others = acc.list.filter((a) => a.kind !== "card" && a.id !== here?.id);
+  const [other, setOther] = useState("");
+
+  async function moveIt() {
+    if (!here || !other) return;
+    setBusy(true);
+    const [, e] = await rpc("resolve_pending_v2", { p_id: tx.id, p_action: "ignore", p_jar: "free", p_item: "", p_category: "", p_remember: false, p_amount: noAmt ? amount : null });
+    if (e) { setBusy(false); return toast(e); }
+    const [from, to] = isOut ? [here.id, other] : [other, here.id];
+    const [, e2] = await rpc("transfer_account", { p_from: from, p_to: to, p_amount: amount, p_note: isOut ? `轉出 ${tx.bank}` : `轉入 ${tx.bank}` });
+    setBusy(false);
+    if (e2) toast(`通知關掉了，但資產沒更新：${e2}`);
+    else toast(`記成互轉 ${fmt(amount)}`);
+    onDone();
+  }
 
   // Already logged by hand? Look for the same amount within two days either side.
   useEffect(() => {
@@ -151,12 +168,13 @@ function PendingRow({ app, tx, rule, open, onOpen, onDone }: { app: App; tx: Tx;
   const jars = isOut ? spendable(sel) : jarList(sel).filter((j) => j.key !== "long" || sel.role !== "kid");
   const cats = isOut ? catsFor(jar, sel) : INCOME_CATS[sel.role === "kid" ? "kid" : "adult"];
   const acts: [string, string][] = isOut
-    ? [["expense", "記成支出"], ["card", "繳卡費"], ["stock", "買股票"], ["ignore", "不用記"]]
-    : [["income", "記成收入"], ["stock", "賣股票"], ["ignore", "不用記"]];
+    ? [["expense", "記成支出"], ["card", "繳卡費"], ["move", "轉到自己帳戶"], ["stock", "買股票"], ["ignore", "不用記"]]
+    : [["income", "記成收入"], ["move", "自己帳戶轉來"], ["stock", "賣股票"], ["ignore", "不用記"]];
   const hint: Record<string, string> = {
     card: "下面勾掉已經逐筆記過的刷卡，只扣沒記過的部分。",
     stock: "股票的錢在「罐子 → 股票帳」記交易，這筆通知直接關掉，不會重複記。",
-    ignore: "自己帳戶之間轉來轉去、已經記過的、薪水（月初規劃已算）都選這個。",
+    move: isOut ? "錢沒花掉，只是搬到自己另一個帳戶：罐子不動，我的資產會從這家轉到你選的帳戶。" : "錢不是收入，是從自己另一個帳戶搬過來：罐子不動，我的資產會從你選的帳戶轉到這家。",
+    ignore: "已經記過的、薪水（月初規劃已算）選這個。罐子和我的資產都不會動；自己帳戶互轉請選「" + (isOut ? "轉到自己帳戶" : "自己帳戶轉來") + "」，資產才會跟著變。",
   };
 
   // A one-tap 不用記 is a one-off: it closes the item without replacing the remembered choice for this bank.
@@ -216,6 +234,15 @@ function PendingRow({ app, tx, rule, open, onOpen, onDone }: { app: App; tx: Tx;
             </>
           )}
           {action === "card" && <CardBill app={app} jar="fixed" history={[]} initialBill={amount || undefined} onDone={() => resolve("card")} />}
+          {action === "move" && (here ? (
+            <>
+              <div className="small muted">{isOut ? `從「${here.name}」轉到` : `轉進「${here.name}」，錢從哪個帳戶來`}</div>
+              <div className="chips" role="group" aria-label="另一個帳戶">
+                {others.map((a) => <button key={a.id} className={`chip ${other === a.id ? "on" : ""}`} onClick={() => setOther(a.id)}>{a.name}</button>)}
+              </div>
+              <button className="btn primary" disabled={busy || !other || !(amount > 0)} onClick={moveIt}>記成互轉 {fmt(amount)}</button>
+            </>
+          ) : <p className="note">「我的資產」裡還沒有{tx.bank}的帳戶，先到「更多 → 我的資產」新增，再回來選。</p>)}
           {(action === "stock" || action === "ignore") && <button className="btn primary" disabled={busy} onClick={() => resolve(action)}>{action === "ignore" ? "確定不用記" : "確定（交易在股票帳記）"}</button>}
         </div>
       )}
