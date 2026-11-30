@@ -6,6 +6,8 @@ import { fmt, num, shortDate } from "@/lib/util";
 import { PayPicker, cardBanks, type Pay } from "./Pay";
 import { useAccounts } from "./Assets";
 
+const KNOWN = ["兆豐", "台新", "國泰世華", "國泰", "中國信託", "中信", "玉山", "富邦", "聯邦", "永豐", "凱基", "星展", "滙豐", "花旗", "第一", "合庫", "華南", "彰銀", "土銀", "台企", "新光", "遠東", "元大", "樂天", "將來", "LINE"];
+
 /** A swipe counts toward a card when it was paid with that card, directly or through Apple Pay. */
 const onCard = (e: any, bank: string) =>
   (e.pay_method === "card" && e.pay_detail === bank) || (e.pay_method === "epay" && e.pay_detail === `Apple Pay·${bank}`);
@@ -26,7 +28,6 @@ export function CardBill({ app, jar, history, onDone, initialBill }: { app: App;
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
   // The asset side: lower the card's debt in 我的資產 and (optionally) take it from a bank account.
-  const acc = useAccounts(sel.id);
   const [fromAcc, setFromAcc] = useState<string>(() => { try { return localStorage.getItem(`adf-billfrom-${sel.id}`) || ""; } catch { return ""; } });
 
   useEffect(() => {
@@ -36,7 +37,12 @@ export function CardBill({ app, jar, history, onDone, initialBill }: { app: App;
       .then(({ data: rows }: any) => setSwipes((rows || []).filter((e: any) => !e.card_paid && (e.pay_method === "card" || e.pay_method === "epay"))));
   }, [sel.id, tick]);
 
-  const banks = useMemo(() => cardBanks(sel.id, [...swipes, ...history]), [sel.id, swipes, history]);
+  const acc = useAccounts(sel.id);
+  // Cards kept in 我的資產 are offered too, so 聯邦吉鶴卡 shows up as 聯邦 even before its first swipe is logged.
+  const banks = useMemo(() => {
+    const own = acc.list.filter((a) => a.kind === "card").map((a) => KNOWN.find((k) => a.name.includes(k))).filter(Boolean) as string[];
+    return Array.from(new Set([...cardBanks(sel.id, [...swipes, ...history]), ...own]));
+  }, [sel.id, swipes, history, acc.list]);
   const mine = bank ? swipes.filter((e) => onCard(e, bank)) : [];
   const unsure = bank ? swipes.filter(unknownCard) : [];
   useEffect(() => { setPicked(new Set(mine.map((e) => e.id))); }, [bank, swipes]); // eslint-disable-line react-hooks/exhaustive-deps
