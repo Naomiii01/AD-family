@@ -8,7 +8,7 @@ export type Trade = { id: string; traded_on: string; symbol: string; name: strin
   broker?: string; style?: string; reason?: string; stop_loss?: number | null; take_profit?: number | null; target?: number | null };
 export const BROKERS = ["國泰", "富邦"];
 /** Brokers to offer: the usual two plus any used before. */
-export const brokersOf = (trades: Trade[]) => Array.from(new Set([...BROKERS, ...trades.map((t) => t.broker || "").filter(Boolean)]));
+export const brokersOf = (trades: Trade[], added: string[] = []) => Array.from(new Set([...BROKERS, ...added, ...trades.map((t) => t.broker || "").filter(Boolean)]));
 export const STYLES = ["當沖", "隔日沖", "波段", "長期存股", "權證", "其他"];
 /** Chronological order; on the same day buys come first, so a 先賣後買 day trade is priced against that day's buy. */
 export const tradeOrder = (a: Trade, b: Trade) => a.traded_on !== b.traded_on ? (a.traded_on < b.traded_on ? -1 : 1) : a.side !== b.side ? (a.side === "buy" ? -1 : 1) : a.created_at < b.created_at ? -1 : 1;
@@ -80,6 +80,7 @@ export function holdingsOf(trades: Trade[], prices: Record<string, Price>, moves
 export function useStocks(memberId: string, bump?: unknown) {
   const [trades, setTrades] = useState<Trade[]>([]);
   const [moves, setMoves] = useState<Move[]>([]);
+  const [brokers, setBrokers] = useState<string[]>([]);
   const [prices, setPrices] = useState<Record<string, Price>>({});
   const [loaded, setLoaded] = useState(false);
   const loadPrices = useCallback(async () => {
@@ -93,6 +94,8 @@ export function useStocks(memberId: string, bump?: unknown) {
     const { data: mv } = await supabase.from("stock_transfers").select("id,moved_on,symbol,name,shares,from_broker,to_broker,note,created_at")
       .eq("member_id", memberId).eq("voided", false).order("moved_on", { ascending: true });
     setMoves((mv as Move[]) || []);
+    const { data: bk } = await supabase.from("stock_brokers").select("name,created_at").eq("member_id", memberId).order("created_at", { ascending: true });
+    setBrokers(((bk as { name: string }[]) || []).map((x) => x.name));
     await loadPrices();
     setLoaded(true);
   }, [memberId, loadPrices, bump]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,7 +107,7 @@ export function useStocks(memberId: string, bump?: unknown) {
     await loadPrices();
     return e;
   }, [loadPrices]);
-  return { trades, moves, prices, loaded, reload: load, refresh };
+  return { trades, moves, brokers, prices, loaded, reload: load, refresh };
 }
 
 const pctTxt = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
@@ -335,7 +338,7 @@ export function TradeForm({ app, st, holdings, onClose, withNote, defaultBroker 
       <div className="row" style={{ gap: 8, alignItems: "center" }}>
         <span className="small muted">券商帳戶</span>
         <div className="chips" role="group" aria-label="券商帳戶">
-          {brokersOf(st.trades).map((b) => <button key={b} className={`chip ${broker === b ? "on" : ""}`} onClick={() => setBroker(b)}>{b}</button>)}
+          {brokersOf(st.trades, st.brokers).map((b) => <button key={b} className={`chip ${broker === b ? "on" : ""}`} onClick={() => setBroker(b)}>{b}</button>)}
         </div>
       </div>
       <div className="seg" role="group" aria-label="買進或賣出">

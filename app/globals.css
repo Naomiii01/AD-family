@@ -531,3 +531,6 @@ button.jar-row{cursor:pointer}
 .xc-side.move{background:var(--xc-navy2)}
 .pend-head.as-div{cursor:default}
 .pend-pair .tag{background:color-mix(in srgb,var(--accent) 15%,var(--surface));color:var(--accent)}
+.xc-acct{flex-wrap:wrap}
+.chip.ghost{border-style:dashed;background:none}
+.xc-addb input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}

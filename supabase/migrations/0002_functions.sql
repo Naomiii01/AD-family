@@ -635,3 +635,6 @@ alter table stock_trades add column if not exists broker text not null default '
 -- add_stock_transfer(p_member, p_date, p_symbol, p_shares, p_from, p_to, p_note) checks the source account holds enough;
 -- void_stock_transfer(p_id) refuses if the moved shares were already sold in the destination. No jar money moves;
 -- the app carries the source account's average cost across.
+
+-- Broker accounts list: stock_brokers(member_id, name unique per member), RLS select can_access.
+-- add_stock_broker(p_member, p_name) (strips 證券/帳戶), remove_stock_broker(p_member, p_name) refuses while trades use it.

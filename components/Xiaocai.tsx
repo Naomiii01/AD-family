@@ -41,7 +41,17 @@ export default function Xiaocai({ app }: { app: App }) {
   const h = useMemo(() => holdingsOf(st.trades, st.prices, st.moves, b), [st.trades, st.prices, st.moves, b]);
   const { by, curve, moveAvg } = useMemo(() => pnlOf(st.trades, st.moves, trades), [st.trades, st.moves, trades]);
   const moves = st.moves.filter((m) => !b || m.from_broker === b || m.to_broker === b);
-  const brokers = brokersOf(st.trades);
+  const brokers = brokersOf(st.trades, st.brokers);
+  const [addB, setAddB] = useState<string | null>(null);
+  async function addBroker() {
+    const n = (addB || "").trim();
+    if (!n) return;
+    const [, e] = await rpc("add_stock_broker", { p_member: sel.id, p_name: n });
+    if (e) return toast(e);
+    toast(`加好了「${n.replace(/(證券|帳戶)$/, "")}」帳戶`);
+    setAddB(null);
+    await st.reload();
+  }
   const [xfer, setXfer] = useState(false);
   const [filter, setFilter] = useState("全部");
   const [open, setOpen] = useState<string | null>(null);
@@ -98,9 +108,17 @@ export default function Xiaocai({ app }: { app: App }) {
 
   return (
     <div className="xc">
-      <div className="seg xc-acct" role="group" aria-label="券商帳戶">
-        {["全部", ...brokers].map((b) => <button key={b} className={acct === b ? "on" : ""} onClick={() => setAcct(b)}>{b === "全部" ? "全部帳戶" : b}</button>)}
+      <div className="chips xc-acct" role="group" aria-label="券商帳戶">
+        {["全部", ...brokers].map((x) => <button key={x} className={`chip ${acct === x ? "on" : ""}`} onClick={() => setAcct(x)}>{x === "全部" ? "全部帳戶" : x}</button>)}
+        {addB === null && <button className="chip ghost" onClick={() => setAddB("")}>＋ 帳戶</button>}
       </div>
+      {addB !== null && (
+        <div className="row xc-addb" style={{ gap: 8 }}>
+          <input autoFocus maxLength={12} placeholder="券商名稱，例如：群益" value={addB} onChange={(e) => setAddB(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addBroker(); }} aria-label="券商名稱" />
+          <button className="btn sm primary" disabled={!addB.trim()} onClick={addBroker}>加入</button>
+          <button className="btn sm" onClick={() => setAddB(null)}>取消</button>
+        </div>
+      )}
       <section className="xc-hero">
         <Monster happy={realized + unreal >= 0} />
         <div className="xc-hero-t">
