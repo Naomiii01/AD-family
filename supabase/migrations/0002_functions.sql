@@ -638,3 +638,7 @@ alter table stock_trades add column if not exists broker text not null default '
 
 -- Broker accounts list: stock_brokers(member_id, name unique per member), RLS select can_access.
 -- add_stock_broker(p_member, p_name) (strips 證券/帳戶), remove_stock_broker(p_member, p_name) refuses while trades use it.
+
+-- Broker fee plans: stock_brokers.discount (0.2 = 2折), min_fee (board lots), odd_min (odd lots);
+-- set_broker_fee(p_member, p_name, p_discount, p_min, p_odd_min) upserts. The app fills 手續費 as
+-- floor(amount × 0.1425% × discount) but not below the minimum; 證交稅 0.15% when the trade is marked 當沖.

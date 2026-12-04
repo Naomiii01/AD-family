@@ -543,6 +543,12 @@ const F: Record<string, (a: any) => any> = {
     if (!db.stock_brokers.some((b) => b.member_id === p_member && b.name === n)) db.stock_brokers.push({ id: id(), member_id: p_member, name: n, created_at: new Date().toISOString() });
     return null;
   },
+  set_broker_fee: ({ p_member, p_name, p_discount, p_min, p_odd_min }) => {
+    let b = db.stock_brokers.find((x) => x.member_id === p_member && x.name === p_name);
+    if (!b) { b = { id: id(), member_id: p_member, name: p_name, created_at: new Date().toISOString() }; db.stock_brokers.push(b); }
+    Object.assign(b, { discount: p_discount, min_fee: p_min, odd_min: p_odd_min });
+    return null;
+  },
   add_stock_transfer: ({ p_member, p_date, p_symbol, p_shares, p_from, p_to, p_note }) => {
     const row = { id: id(), family_id: mem(p_member).family_id, member_id: p_member, moved_on: p_date, symbol: p_symbol, name: (db.stock_trades.find((t) => t.symbol === p_symbol) || {}).name || "", shares: p_shares, from_broker: p_from, to_broker: p_to, note: p_note || "", voided: false, created_at: new Date().toISOString() };
     db.stock_transfers.push(row);

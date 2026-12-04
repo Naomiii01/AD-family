@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { App } from "./Shell";
 import { rpc } from "@/lib/supabase";
 import { fmt, num } from "@/lib/util";
-import { useStocks, holdingsOf, replay, tradeOrder, TradeForm, NoteFields, noteOf, saveNote, STYLES, brokersOf, type Trade, type NoteVals, type Move, type Holding } from "./Stocks";
+import { useStocks, holdingsOf, replay, tradeOrder, TradeForm, NoteFields, noteOf, saveNote, STYLES, brokersOf, FeeSettings, type Trade, type NoteVals, type Move, type Holding } from "./Stocks";
 
 // 小財怪投資成長紀錄: every trade with its type, reason and planned prices, and how the gains add up over time.
 // Taiwan convention on this page: up / gain is red, down / loss is green.
@@ -235,6 +235,7 @@ export default function Xiaocai({ app }: { app: App }) {
           </div>
         ))}
       </section>
+      <FeeSettings app={app} st={st} brokers={brokers} />
       <p className="note center">這頁和「罐子 → 股票帳」用同一份交易紀錄。轉股是把股票連同均價搬到另一個券商帳戶，不算賣出，也不動罐子的錢。紅色是賺、綠色是賠（台股習慣）。</p>
     </div>
   );
