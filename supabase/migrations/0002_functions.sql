@@ -647,3 +647,6 @@ alter table stock_trades add column if not exists broker text not null default '
 -- stock_trades.account_id + acc_linked, trigger stock_acc_sync: a buy takes shares×price+fee out of that account,
 -- a sell puts shares×price−fee−tax back, editing re-applies, voiding gives it back. Pre-app holdings (jar 'none') never
 -- take money out; trades recorded before 2026-12-07 are not linked (acc_linked false).
+
+-- Deposits move 我的資產 too: incomes.account_id + trigger income_acc_sync (insert/edit/void adjust the account).
+-- resolve_pending (income) now sets account_id = _acc_for(member, 'transfer', bank) on the new income.
