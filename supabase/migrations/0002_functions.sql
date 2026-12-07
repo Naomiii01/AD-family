@@ -642,3 +642,8 @@ alter table stock_trades add column if not exists broker text not null default '
 -- Broker fee plans: stock_brokers.discount (0.2 = 2折), min_fee (board lots), odd_min (odd lots);
 -- set_broker_fee(p_member, p_name, p_discount, p_min, p_odd_min) upserts. The app fills 手續費 as
 -- floor(amount × 0.1425% × discount) but not below the minimum; 證交稅 0.15% when the trade is marked 當沖.
+
+-- Settlement accounts: stock_brokers.account_id (a bank account in 我的資產); set_broker_account(p_member, p_name, p_account).
+-- stock_trades.account_id + acc_linked, trigger stock_acc_sync: a buy takes shares×price+fee out of that account,
+-- a sell puts shares×price−fee−tax back, editing re-applies, voiding gives it back. Pre-app holdings (jar 'none') never
+-- take money out; trades recorded before 2026-12-07 are not linked (acc_linked false).

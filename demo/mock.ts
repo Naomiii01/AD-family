@@ -543,6 +543,12 @@ const F: Record<string, (a: any) => any> = {
     if (!db.stock_brokers.some((b) => b.member_id === p_member && b.name === n)) db.stock_brokers.push({ id: id(), member_id: p_member, name: n, created_at: new Date().toISOString() });
     return null;
   },
+  set_broker_account: ({ p_member, p_name, p_account }) => {
+    let b = db.stock_brokers.find((x) => x.member_id === p_member && x.name === p_name);
+    if (!b) { b = { id: id(), member_id: p_member, name: p_name, created_at: new Date().toISOString() }; db.stock_brokers.push(b); }
+    b.account_id = p_account || null;
+    return null;
+  },
   set_broker_fee: ({ p_member, p_name, p_discount, p_min, p_odd_min }) => {
     let b = db.stock_brokers.find((x) => x.member_id === p_member && x.name === p_name);
     if (!b) { b = { id: id(), member_id: p_member, name: p_name, created_at: new Date().toISOString() }; db.stock_brokers.push(b); }

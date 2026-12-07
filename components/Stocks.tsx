@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { App } from "./Shell";
 import { supabase, rpc, fn } from "@/lib/supabase";
 import { fmt, num, jarList } from "@/lib/util";
+import { useAccounts } from "./Assets";
 
 export type Trade = { id: string; traded_on: string; symbol: string; name: string; side: "buy" | "sell"; shares: number; price: number; fee: number; tax: number; jar: string; created_at: string; cost_known?: boolean;
   broker?: string; style?: string; reason?: string; stop_loss?: number | null; take_profit?: number | null; target?: number | null };
@@ -17,7 +18,7 @@ export type Holding = { symbol: string; name: string; shares: number; cost: numb
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
 /** 手續費 0.1425%：整張最低 20 元，零股最低 1 元（各家券商折扣不同，可以自己改）。 */
-export type FeePlan = { discount: number; min: number; oddMin: number };
+export type FeePlan = { discount: number; min: number; oddMin: number; account?: string | null };
 export const DEFAULT_FEE: FeePlan = { discount: 1, min: 20, oddMin: 1 };
 /** 0.1425% × the broker's discount, rounded down, but at least the minimum (board lots and odd lots can differ). */
 export const feeOf = (shares: number, price: number, plan: FeePlan = DEFAULT_FEE) =>
@@ -100,10 +101,10 @@ export function useStocks(memberId: string, bump?: unknown) {
     const { data: mv } = await supabase.from("stock_transfers").select("id,moved_on,symbol,name,shares,from_broker,to_broker,note,created_at")
       .eq("member_id", memberId).eq("voided", false).order("moved_on", { ascending: true });
     setMoves((mv as Move[]) || []);
-    const { data: bk } = await supabase.from("stock_brokers").select("name,created_at,discount,min_fee,odd_min").eq("member_id", memberId).order("created_at", { ascending: true });
-    const rows = (bk as { name: string; discount: number; min_fee: number; odd_min: number }[]) || [];
+    const { data: bk } = await supabase.from("stock_brokers").select("name,created_at,discount,min_fee,odd_min,account_id").eq("member_id", memberId).order("created_at", { ascending: true });
+    const rows = (bk as { name: string; discount: number; min_fee: number; odd_min: number; account_id: string | null }[]) || [];
     setBrokers(rows.map((x) => x.name));
-    setFees(Object.fromEntries(rows.map((x) => [x.name, { discount: Number(x.discount) || 1, min: x.min_fee ?? 20, oddMin: x.odd_min ?? 1 }])));
+    setFees(Object.fromEntries(rows.map((x) => [x.name, { discount: Number(x.discount) || 1, min: x.min_fee ?? 20, oddMin: x.odd_min ?? 1, account: x.account_id }])));
     await loadPrices();
     setLoaded(true);
   }, [memberId, loadPrices, bump]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -391,6 +392,7 @@ export function TradeForm({ app, st, holdings, onClose, withNote, defaultBroker 
       )}
       {jar === "none" && side === "buy" && <p className="note">「以前買的」只把股票加進持股，不會從任何罐子扣錢。查得到成本價就填（分好幾次買的可以填平均價），賺賠才算得準；查不到就空著，App 會先用現在的股價當成本，之後的漲跌從今天開始算。</p>}
       {side === "buy" && jar !== "none" && n > 0 && p > 0 && total > bal(jar) && <p className="note" style={{ color: "var(--warn)" }}>這個罐子只有 {fmt(bal(jar))}，記下去會透支 {fmt(total - bal(jar))}。</p>}
+      {st.fees[broker]?.account && !(side === "buy" && jar === "none") && <p className="note">我的資產：會從{broker}的交割帳戶{side === "buy" ? "扣掉" : "加回"}這筆金額。</p>}
       {withNote && <NoteFields v={note} set={setNote} side={side} />}
       <div className="row" style={{ gap: 8 }}>
         <button className="btn primary" disabled={busy || !S || n <= 0 || (p <= 0 && !old) || (side === "sell" && (!held || n > held.shares))} onClick={save}>記下來</button>
@@ -431,21 +433,29 @@ export function NoteFields({ v, set, side }: { v: NoteVals; set: (v: NoteVals) =
 /** Each broker account's discount and minimum fee, used to fill in 手續費 automatically. */
 export function FeeSettings({ app, st, brokers }: { app: App; st: ReturnType<typeof useStocks>; brokers: string[] }) {
   const [open, setOpen] = useState(false);
+  const acc = useAccounts(app.sel.id);
+  const banks = acc.list.filter((a) => a.kind !== "card");
   return (
     <section className="card">
-      <button className="card-h fold" onClick={() => setOpen(!open)} aria-expanded={open}><h3>⚙ 手續費設定</h3><span className="muted small">{open ? "收起" : "展開"}</span></button>
+      <button className="card-h fold" onClick={() => setOpen(!open)} aria-expanded={open}><h3>⚙ 券商帳戶設定</h3><span className="muted small">{open ? "收起" : "展開"}</span></button>
       {open && (
         <>
-          <p className="note">記交易時手續費會照這裡自動算：成交金額 × 0.1425% × 折數，無條件捨去，不足最低就收最低。整張（1000 股的倍數）和零股的最低可以不一樣。</p>
-          <div className="fee-list">{brokers.map((b) => <FeeRow key={b} app={app} st={st} name={b} />)}</div>
+          <p className="note">交割帳戶：買進會從這個銀行帳戶扣錢、賣出加回（我的資產會跟著變）。手續費會照這裡自動算：成交金額 × 0.1425% × 折數，無條件捨去，不足最低就收最低。整張（1000 股的倍數）和零股的最低可以不一樣。</p>
+          <div className="fee-list">{brokers.map((b) => <FeeRow key={b} app={app} st={st} name={b} banks={banks} />)}</div>
         </>
       )}
     </section>
   );
 }
 
-function FeeRow({ app, st, name }: { app: App; st: ReturnType<typeof useStocks>; name: string }) {
+function FeeRow({ app, st, name, banks }: { app: App; st: ReturnType<typeof useStocks>; name: string; banks: { id: string; name: string }[] }) {
   const cur = st.fees[name] || DEFAULT_FEE;
+  async function link(id: string) {
+    const [, e] = await rpc("set_broker_account", { p_member: app.sel.id, p_name: name, p_account: id || null });
+    if (e) return app.toast(e);
+    app.toast(id ? `${name}的交割帳戶設成「${banks.find((b) => b.id === id)?.name}」` : `${name}不連動銀行帳戶`);
+    st.reload();
+  }
   const [d, setD] = useState(String(+(cur.discount * 10).toFixed(2)));
   const [m, setM] = useState(String(cur.min));
   const [o, setO] = useState(String(cur.oddMin));
@@ -462,6 +472,12 @@ function FeeRow({ app, st, name }: { app: App; st: ReturnType<typeof useStocks>;
   return (
     <div className="fee-row">
       <b>{name}</b>
+      <label className="f fee-acc">交割帳戶
+        <select value={cur.account || ""} onChange={(e) => link(e.target.value)} aria-label={`${name}交割帳戶`}>
+          <option value="">不連動</option>
+          {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+      </label>
       <label className="f">折數<input type="number" inputMode="decimal" min={0.1} max={10} step="0.1" value={d} onChange={(e) => setD(e.target.value)} aria-label={`${name}折數`} /></label>
       <label className="f">整張最低<input type="number" inputMode="numeric" min={0} value={m} onChange={(e) => setM(e.target.value)} aria-label={`${name}整張最低`} /></label>
       <label className="f">零股最低<input type="number" inputMode="numeric" min={0} value={o} onChange={(e) => setO(e.target.value)} aria-label={`${name}零股最低`} /></label>
